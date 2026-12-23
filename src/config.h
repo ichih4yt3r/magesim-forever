@@ -47,6 +47,8 @@ struct Config
     int icc_buff = 0;
     bool sulfuron_slammer = false;
     bool black_magic = false;
+    bool revelation = false;
+    bool insight = false;
     bool lightweave_embroidery = false;
     bool darkglow_embroidery = false;
     bool hyperspeed_accelerators = false;

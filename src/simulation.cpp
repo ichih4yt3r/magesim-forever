@@ -802,7 +802,10 @@ void Simulation::onSpellImpact(std::shared_ptr<unit::Unit> unit, spell::SpellIns
 void Simulation::onSpellTick(std::shared_ptr<unit::Unit> unit, std::shared_ptr<spell::Spell> spell, std::shared_ptr<target::Target> target, int tick)
 {
     if (!spell->is_trigger) {
+        int saved_tick = spell->tick;
+        spell->tick = tick;
         auto instance = getSpellInstance(unit, spell, target);
+        spell->tick = saved_tick;
         instance.tick = tick;
         pushSpellImpact(unit, instance, target, unit->travelTime(spell));
     }
@@ -861,7 +864,7 @@ void Simulation::dotApply(std::shared_ptr<unit::Unit> unit, std::shared_ptr<spel
                 pushDot(unit, spell, target, i, last_tick - queued_ticks * spell->t_interval);
         }
 
-        if (spell->id == spell::FIREBALL_DOT)
+        if (spell->id == spell::FIREBALL_DOT || spell->id == spell::FIREBALL_R1_DOT)
             target->t_fireball = state.t;
         else if (spell->id == spell::PYROBLAST_DOT)
             target->t_pyro_dot = state.t;

@@ -17,6 +17,8 @@ namespace spell
         FROST_BLAST = 1239801,
         FIREBALL = 42833,
         FIREBALL_DOT = 4283300,
+        FIREBALL_R1 = 133,
+        FIREBALL_R1_DOT = 13300,
         FROSTFIRE_BOLT = 1237313,
         FROSTFIRE_BOLT_DOT = 4761000,
         SCORCH = 10207,
@@ -145,8 +147,8 @@ namespace spell
         ArcaneBlast() : Spell(ARCANE_BLAST, "Arcane Blast", SCHOOL_ARCANE)
         {
             cost = 15;
-            min_dmg = 231;
-            max_dmg = 267;
+            min_dmg = 263;
+            max_dmg = 304;
             cast_time = 1.5;
             coeff = 1.5/3.5;
         }
@@ -154,13 +156,11 @@ namespace spell
 
     struct ArcaneWrath : Spell
     {
-        // Forever has not published this tooltip. Damage, mana, coefficient,
-        // and travel match Fireball, which the notes describe as the baseline.
         ArcaneWrath() : Spell(ARCANE_WRATH, "Arcane Wrath", SCHOOL_ARCANE)
         {
             cost = 19;
-            min_dmg = 439;
-            max_dmg = 529;
+            min_dmg = 523;
+            max_dmg = 631;
             cast_time = 3.5;
             coeff = 1;
             speed = 24;
@@ -185,8 +185,8 @@ namespace spell
         ArcaneMissiles() : Spell(ARCANE_MISSILES, "Arcane Missiles", SCHOOL_ARCANE)
         {
             cost = 31;
-            min_dmg = 196;
-            max_dmg = 196;
+            min_dmg = 197;
+            max_dmg = 197;
             cast_time = 5;
             coeff = 5.0/3.5;
             channeling = true;
@@ -241,8 +241,8 @@ namespace spell
         Fireball() : Spell(FIREBALL, "Fireball", SCHOOL_FIRE)
         {
             cost = 19;
-            min_dmg = 409;
-            max_dmg = 517;
+            min_dmg = 462;
+            max_dmg = 585;
             cast_time = 3.5;
             coeff = 1;
             speed = 24;
@@ -264,13 +264,42 @@ namespace spell
         }
     };
 
+    // Forever Rank 1. 30 mana is stored as a percent of the sim's 933 base mana.
+    struct FireballRank1 : Spell
+    {
+        FireballRank1() : Spell(FIREBALL_R1, "Fireball (Rank 1)", SCHOOL_FIRE)
+        {
+            cost = 30.0 / 933.0 * 100.0;
+            min_dmg = 16;
+            max_dmg = 25;
+            cast_time = 1.5;
+            coeff = 1.5 / 3.5;
+            speed = 24;
+        }
+    };
+
+    struct FireballRank1Dot : Spell
+    {
+        FireballRank1Dot() : Spell(FIREBALL_R1_DOT, "Fireball (Rank 1)", SCHOOL_FIRE)
+        {
+            dot = true;
+            active_use = false;
+            can_proc = false;
+            coeff = 0;
+            t_interval = 2;
+            ticks = 2;
+            min_dmg = 1;
+            max_dmg = 1;
+        }
+    };
+
     struct FrostfireBolt : Spell
     {
         FrostfireBolt() : Spell(FROSTFIRE_BOLT, "Frostfire Bolt", SCHOOL_FROSTFIRE)
         {
             cost = 14;
-            min_dmg = 270;
-            max_dmg = 314;
+            min_dmg = 286;
+            max_dmg = 331;
             cast_time = 3;
             coeff = 3/3.5;
             speed = 28;
@@ -297,8 +326,8 @@ namespace spell
         Scorch() : Spell(SCORCH, "Scorch", SCHOOL_FIRE)
         {
             cost = 8;
-            min_dmg = 170;
-            max_dmg = 200;
+            min_dmg = 190;
+            max_dmg = 223;
             cast_time = 1.5;
             coeff = 1.5/3.5;
         }
@@ -309,8 +338,8 @@ namespace spell
         FireBlast() : Spell(FIRE_BLAST, "Fire Blast", SCHOOL_FIRE)
         {
             cost = 21;
-            min_dmg = 446;
-            max_dmg = 524;
+            min_dmg = 454;
+            max_dmg = 533;
             cast_time = 0;
             coeff = 1.5/3.5;
         }
@@ -321,10 +350,11 @@ namespace spell
         IceLance() : Spell(ICE_LANCE, "Ice Lance", SCHOOL_FROST)
         {
             cost = 6;
-            min_dmg = 133;
-            max_dmg = 157;
+            min_dmg = 140;
+            max_dmg = 164;
             cast_time = 0;
-            coeff = 1.5/3.5/3.0;
+            // Unfrozen coefficient. Frozen targets take 4x damage, which restores a normal 1.5/3.5 coefficient.
+            coeff = 1.5/3.5/4.0;
             speed = 38;
         }
     };
@@ -334,8 +364,8 @@ namespace spell
         Pyroblast() : Spell(PYROBLAST, "Pyroblast", SCHOOL_FIRE)
         {
             cost = 22;
-            min_dmg = 716;
-            max_dmg = 890;
+            min_dmg = 608;
+            max_dmg = 748;
             cast_time = 6;
             // classic formula is capped at 1.0  coeff.
             coeff = 1;
@@ -351,8 +381,8 @@ namespace spell
             active_use = false;
             t_interval = 3;
             ticks = 4;
-            min_dmg = 67;
-            max_dmg = 67;
+            min_dmg = 53;
+            max_dmg = 53;
             // classic formula is at 0.15 coeff.
             coeff = 0.15;
         }

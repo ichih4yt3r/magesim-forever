@@ -265,6 +265,21 @@ Lightweave::Lightweave()
     stats.spell_power = 295;
 }
 
+Revelation::Revelation()
+{
+    id = REVELATION;
+    name = "Revelation";
+    duration = 15;
+}
+
+Insight::Insight(double spirit)
+{
+    id = INSIGHT;
+    name = "Insight";
+    duration = 10;
+    stats.spirit = spirit;
+}
+
 Speed::Speed()
 {
     id = SPEED;

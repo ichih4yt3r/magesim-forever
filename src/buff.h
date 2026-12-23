@@ -41,6 +41,8 @@ enum ID : int
     HYPERSPEED_ACCELERATION = 54758,
     BLACK_MAGIC = 59626,
     LIGHTWEAVE = 55637,
+    REVELATION = 1248808,
+    INSIGHT = 1299796,
     SPEED = 53908,
     WILD_MAGIC = 53909,
     MANA_SURGE = 37447,
@@ -352,6 +354,20 @@ class Lightweave : public Buff
 
 public:
     Lightweave();
+};
+
+class Revelation : public Buff
+{
+
+public:
+    Revelation();
+};
+
+class Insight : public Buff
+{
+
+public:
+    Insight(double spirit);
 };
 
 class Speed : public Buff

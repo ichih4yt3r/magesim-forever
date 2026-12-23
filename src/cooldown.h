@@ -43,6 +43,7 @@ namespace cooldown
         POWER_INFUSION = 10060,
         BLACK_MAGIC = 59626,
         LIGHTWEAVE = 55637,
+        INSIGHT = 1248758,
         DARKGLOW = 55767,
         HYPERSPEED_ACCELERATION = 54758,
         MANA_GEM = 42987,
@@ -481,6 +482,18 @@ namespace cooldown
         {
             id = LIGHTWEAVE;
             duration = 60;
+        }
+
+    };
+
+    class Insight : public Cooldown
+    {
+
+    public:
+        Insight()
+        {
+            id = INSIGHT;
+            duration = 45;
         }
 
     };

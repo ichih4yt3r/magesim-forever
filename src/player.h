@@ -44,6 +44,11 @@ public:
     double t_pushing_the_limit;
     double t_mana_spent;
     double t_slammer;
+    double t_revelation_wave = -1;
+    int revelation_wave_spell = 0;
+    int revelation_wave_tick = -1;
+    double t_fingers_wave = -1;
+    int fingers_wave_tick = -1;
     double fire_ward;
     double frost_ward;
     double ice_barrier_absorb;
@@ -131,6 +136,8 @@ public:
     bool isFrozen() const;
 
     bool hasChillEffect(std::shared_ptr<spell::Spell> spell) const;
+
+    double frostboltCastTime() const;
 
     void swapWeapons();
 

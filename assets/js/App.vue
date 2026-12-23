@@ -826,6 +826,7 @@
                                 <div class="form-item">
                                     <label>Quick Spec</label>
                                     <span class="btn secondary" @click="setSpec('arcane')">Arcane</span>
+                                    <span class="btn secondary" @click="setSpec('arcfire')">ArcFire</span>
                                     <span class="btn secondary" @click="setSpec('fire')">Fire</span>
                                     <span class="btn secondary" @click="setSpec('frost')">Frost</span>
                                     <span class="btn secondary" @click="setSpec('ffb')">FFB</span>
@@ -1001,10 +1002,11 @@
                                 <legend>Rotation</legend>
                                 <div class="form-item">
                                     <label>Main Rotation</label>
-                                    <select v-model="config.rotation">
+                                    <select v-model="config.rotation" @change="onRotationChange">
                                         <option :value="rotations.ROTATION_ST_FROSTFIRE">Frostfire Bolt</option>
                                         <option :value="rotations.ROTATION_ST_AB_AM">Arcane</option>
                                         <option :value="rotations.ROTATION_ST_AB_AM_BARRAGE" v-if="config.talents.arcane_barrage">Arcane + Barrage</option>
+                                        <option :value="rotations.ROTATION_ST_ARCFIRE">ArcFire</option>
                                         <option :value="rotations.ROTATION_ST_FIRE">Fire</option>
                                         <option :value="rotations.ROTATION_ST_FIRE_SC">Fire (Scorch)</option>
                                         <option :value="rotations.ROTATION_ST_FROST">Frost</option>
@@ -1016,7 +1018,7 @@
                                         <option :value="rotations.ROTATION_AOE_FS">Flamestrike</option> -->
                                     </select>
                                 </div>
-                                <div class="form-item" v-if="config.talents.imp_scorch">
+                                <div class="form-item" v-if="config.talents.imp_scorch && config.rotation != rotations.ROTATION_ST_ARCFIRE">
                                     <label><input type="checkbox" v-model="config.maintain_imp_scorch">
                                         <span>Keep up imp. scorch</span>
                                         <help>Imp. Scorch from you</help>
@@ -1047,7 +1049,7 @@
                                         </help>
                                     </label>
                                 </div>
-                                <div class="form-item" v-if="config.talents.missile_barrage">
+                                <div class="form-item" v-if="config.talents.missile_barrage && config.rotation != rotations.ROTATION_ST_ARCFIRE">
                                     <label>
                                         <span>Missile Barrage</span>
                                         <help>
@@ -1119,6 +1121,124 @@
                                                 Cast Arcane Wrath when it is ready and the cast finishes before the fight ends.<br>
                                                 Its damage gains spell power equal to 5% of maximum mana.<br>
                                                 Arcane Blast and Arcane Missiles stay the rest of the sequence. Missile Barrage is still used first.
+                                            </help>
+                                        </label>
+                                    </div>
+                                    <div class="form-item" v-if="config.rot_arcane_wrath">
+                                        <label>
+                                            <span>Hold first Arcane Wrath until AB stacks</span>
+                                            <help>
+                                                The first Arcane Wrath waits until Arcane Blast has at least this many stacks.<br>
+                                                0 casts it whenever it is ready.
+                                            </help>
+                                        </label>
+                                        <input type="text" v-model.number="config.rot_arcane_wrath_ab">
+                                    </div>
+                                    <div class="form-item" v-if="config.rot_arcane_wrath">
+                                        <label>
+                                            <span>Hold later Arcane Wrath until AB stacks</span>
+                                            <help>
+                                                After the first Arcane Wrath, every later one waits for this many Arcane Blast stacks.<br>
+                                                Use 1, 2, 3, or 4. 0 casts later Arcane Wraths on cooldown.
+                                            </help>
+                                        </label>
+                                        <input type="text" v-model.number="config.rot_arcane_wrath_ab_after">
+                                    </div>
+                                </template>
+                                <template v-if="config.rotation == rotations.ROTATION_ST_ARCFIRE">
+                                    <div class="form-item" v-if="config.talents.heating_up">
+                                        <label>
+                                            <span>Pyroblast at Heating Up stacks</span>
+                                            <help>
+                                                Pyroblast is cast once Heating Up reaches this many stacks.<br>
+                                                Fire Blast hits and Fireball critical hits add stacks.
+                                            </help>
+                                        </label>
+                                        <select v-model.number="config.rot_heating_up_stacks">
+                                            <option :value="1">1</option>
+                                            <option :value="2">2</option>
+                                            <option :value="3">3</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-item" v-if="config.talents.heating_up">
+                                        <label><input type="checkbox" v-model="config.rot_fire_blast_heating_up">
+                                            <span>Fire Blast on cooldown</span>
+                                            <help>
+                                                Cast Fire Blast whenever it is ready, after Pyroblast.<br>
+                                                A hit adds one Heating Up stack. A critical hit adds two.
+                                            </help>
+                                        </label>
+                                    </div>
+                                    <div class="form-item" v-if="config.talents.missile_barrage">
+                                        <label>
+                                            <span>Missile Barrage</span>
+                                            <help>
+                                                Arcane Missiles is cast when Missile Barrage can be reacted to, after Pyroblast and Fire Blast.<br>
+                                                Set an Arcane Blast stack hold below to wait. 0 fires as soon as the proc is ready.<br>
+                                                The proc makes Arcane Missiles cost no mana.
+                                            </help>
+                                        </label>
+                                    </div>
+                                    <div class="form-item">
+                                        <label>Stack Arcane Blast to 3 below mana %</label>
+                                        <input type="text" v-model.number="config.rot_ab3_mana">
+                                    </div>
+                                    <div class="form-item">
+                                        <label>AB without Missile Barrage above mana %</label>
+                                        <input type="text" v-model.number="config.rot_ab_no_mb_mana">
+                                    </div>
+                                    <div class="form-item">
+                                        <label>
+                                            <span>Filler spell</span>
+                                            <help>
+                                                Cast this after Arcane Blast stacks and Arcane Wrath.<br>
+                                                Rank 1 Fireball is the default cheap filler. Arcane Blast spends leftover mana instead.<br>
+                                                Cast-time fillers are skipped while moving.
+                                            </help>
+                                        </label>
+                                        <select v-model.number="config.rot_filler">
+                                            <option :value="0">Fireball (Rank 1)</option>
+                                            <option :value="1239700">Arcane Blast</option>
+                                            <option :value="42833">Fireball</option>
+                                            <option :value="25304">Frostbolt</option>
+                                            <option :value="1237313">Frostfire Bolt</option>
+                                            <option :value="18809">Pyroblast</option>
+                                            <option :value="25306">Fire Blast</option>
+                                            <option :value="10202">Arcane Explosion</option>
+                                            <option :value="44781" v-if="config.talents.arcane_barrage">Arcane Barrage</option>
+                                            <option :value="1240047" v-if="config.talents.ice_lance">Ice Lance</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-item">
+                                        <label>
+                                            <span>Hold first Arcane Missiles until AB stacks</span>
+                                            <help>
+                                                The first Missile Barrage waits until Arcane Blast has at least this many stacks.<br>
+                                                0 fires Arcane Missiles as soon as the proc is ready.
+                                            </help>
+                                        </label>
+                                        <input type="text" v-model.number="config.rot_am_ab">
+                                    </div>
+                                    <div class="form-item">
+                                        <label>
+                                            <span>Hold later Arcane Missiles until AB stacks</span>
+                                            <help>
+                                                After the first Arcane Missiles, every later Missile Barrage waits for this many Arcane Blast stacks.<br>
+                                                Use 1, 2, 3, or 4. 0 fires as soon as the proc is ready.
+                                            </help>
+                                        </label>
+                                        <input type="text" v-model.number="config.rot_am_ab_after">
+                                    </div>
+                                    <div class="form-item">
+                                        <label>Extra ABs during first AP</label>
+                                        <input type="text" v-model.number="config.rot_abs_ap">
+                                    </div>
+                                    <div class="form-item">
+                                        <label><input type="checkbox" v-model="config.rot_arcane_wrath">
+                                            <span>Arcane Wrath on cooldown</span>
+                                            <help>
+                                                Cast Arcane Wrath when it is ready and the cast finishes before the fight ends.<br>
+                                                Pyroblast, Fire Blast, and Missile Barrage stay higher priority.
                                             </help>
                                         </label>
                                     </div>
@@ -2021,8 +2141,16 @@
                         <div class="form-item form-row" v-if="custom_item.slot == 'weapon'">
                             <label>Twohanded</label>
                             <div>
-                                <input type="checkbox" v-model="custom_item.twohand">
+                                <input type="checkbox" v-model="custom_item.twohand" @change="onCustomWeaponHandChange">
                             </div>
+                        </div>
+                        <div class="form-item form-row" v-if="custom_item.slot == 'weapon'">
+                            <label>Weapon type</label>
+                            <select v-model="custom_item.type" @change="onCustomWeaponTypeChange">
+                                <option value="staff">Staff</option>
+                                <option value="sword">Sword</option>
+                                <option value="dagger">Dagger</option>
+                            </select>
                         </div>
                         <div class="form-item form-row">
                             <label>Quality</label>
@@ -2174,6 +2302,9 @@
             this.loadProfiles();
             this.calcStats();
             this.checkDonation();
+            this.$nextTick(function() {
+                this.refreshTooltips();
+            });
         },
 
         data() {
@@ -2254,6 +2385,8 @@
                 icc_buff: 0,
                 sulfuron_slammer: false,
                 black_magic: false,
+                revelation: false,
+                insight: false,
                 lightweave_embroidery: false,
                 darkglow_embroidery: false,
                 hyperspeed_accelerators: false,
@@ -2381,6 +2514,7 @@
                     imp_flamestrike: 0,
                     pyroblast: 0,
                     imp_scorch: 0,
+                    imp_fire_ward: 0,
                     heating_up: 0,
                     master_of_elements: 0,
                     critical_mass: 0,
@@ -2390,10 +2524,14 @@
 
                     imp_frostbolt: 0,
                     precision: 0,
+                    ice_shards: 0,
+                    frostbite: 0,
+                    imp_frost_nova: 0,
+                    permafrost: 0,
                     arctic_reach: 0,
                     frost_warding: 0,
-                    ice_shards: 0,
                     frost_channeling: 0,
+                    ice_block: 0,
                     ice_lance: 0,
                     imp_blizzard: 0,
                     ice_barrier: 0,
@@ -2501,7 +2639,8 @@
                     hit: null,
                     haste: null,
                     mp5: null,
-                    twohand: false,
+                    twohand: true,
+                    type: "staff",
                 },
                 custom_item_open: false,
                 custom_item_error: null,
@@ -2590,8 +2729,9 @@
             data.talent_map[1][5] = "burning_soul";
             data.talent_map[1][6] = "imp_flamestrike";
             data.talent_map[1][7] = "pyroblast";
-            data.talent_map[1][8] = "imp_scorch";
-            data.talent_map[1][10] = "imp_fire_blast";
+            data.talent_map[1][8] = "imp_fire_blast";
+            data.talent_map[1][9] = "imp_scorch";
+            data.talent_map[1][10] = "imp_fire_ward";
             data.talent_map[1][11] = "heating_up";
             data.talent_map[1][12] = "master_of_elements";
             data.talent_map[1][13] = "critical_mass";
@@ -2604,9 +2744,13 @@
             data.talent_map[2][2] = "precision";
             data.talent_map[2][10] = "arctic_reach";
             data.talent_map[2][3] = "ice_shards";
+            data.talent_map[2][4] = "frostbite";
+            data.talent_map[2][5] = "imp_frost_nova";
+            data.talent_map[2][6] = "permafrost";
             data.talent_map[2][7] = "frost_channeling";
             data.talent_map[2][8] = "imp_blizzard";
             data.talent_map[2][9] = "ice_lance";
+            data.talent_map[2][11] = "ice_block";
             data.talent_map[2][12] = "shatter";
             data.talent_map[2][13] = "imp_cone_of_cold";
             data.talent_map[2][14] = "cold_snap";
@@ -2756,6 +2900,9 @@
                             }
                             else if (arr[0] == "2h") {
                                 items = items.filter(item => filterBool(arr[1], _.get(item, "twohand", false)));
+                            }
+                            else if (arr[0] == "staff" || arr[0] == "sword" || arr[0] == "dagger") {
+                                items = items.filter(item => filterBool(arr[1], _.get(item, "type") == arr[0]));
                             }
                             else if (arr[0] == "set") {
                                 items = items.filter(item => filterBool(arr[1], _.get(item, "set", false)));
@@ -3205,6 +3352,10 @@
                     buffs.push({id: constants.buffs.BLACK_MAGIC, name: "Black Magic"});
                 if (this.items.ids.LIGHTWEAVE_EMBROIDERY != null && this.enchants.back == this.items.ids.LIGHTWEAVE_EMBROIDERY)
                     buffs.push({id: constants.buffs.LIGHTWEAVE, name: "Lightweave Embroidery"});
+                if (this.enchants.weapon == this.items.ids.ENCHANT_REVELATION)
+                    buffs.push({id: constants.buffs.REVELATION, name: "Revelation"});
+                if (this.enchants.weapon == this.items.ids.ENCHANT_INSIGHT)
+                    buffs.push({id: constants.buffs.INSIGHT, name: "Insight"});
 
                 if (this.numEquippedSet(this.items.ids.T8_SET) > 1)
                     buffs.push({id: constants.buffs.PRAXIS, name: "Praxis (t8 2set)"});
@@ -3862,7 +4013,8 @@
                     id = map[id];
 
                 var eslot = this.equipSlotToItemSlot(slot);
-                return _.find(this.items.enchants[eslot], {enchantmentId: id}, null);
+                return _.find(this.items.enchants[eslot], {enchantment_id: id}, null)
+                    || _.find(this.items.enchants[eslot], {enchantmentId: id}, null);
             },
 
             searchEnchant(slot, title) {
@@ -4151,6 +4303,8 @@
                 this.config.cudc_3set = num > 2;
 
                 this.config.black_magic = this.items.ids.BLACK_MAGIC != null && this.enchants.weapon == this.items.ids.BLACK_MAGIC;
+                this.config.revelation = this.enchants.weapon == this.items.ids.ENCHANT_REVELATION;
+                this.config.insight = this.enchants.weapon == this.items.ids.ENCHANT_INSIGHT;
                 this.config.lightweave_embroidery = this.items.ids.LIGHTWEAVE_EMBROIDERY != null && this.enchants.back == this.items.ids.LIGHTWEAVE_EMBROIDERY;
                 this.config.darkglow_embroidery = this.items.ids.DARKGLOW_EMBROIDERY != null && this.enchants.back == this.items.ids.DARKGLOW_EMBROIDERY;
                 this.config.hyperspeed_accelerators = this.items.ids.HYPERSPEED_ACCELERATORS != null && this.enchants.hands == this.items.ids.HYPERSPEED_ACCELERATORS;
@@ -4344,7 +4498,7 @@
                     if (x == 3) stats.spirit*= 1.1;
                 }
                 if (this.config.talents.arcane_mind)
-                    stats.intellect*= 1.0 + this.config.talents.arcane_mind*0.03;
+                    stats.intellect*= 1.0 + this.config.talents.arcane_mind*0.02;
                 // Expansive mind is 5% more mana only, not int. if (this.config.race == this.races.RACE_GNOME)
                    // stats.intellect*= 1.05;
                 if (this.config.race == this.races.RACE_HUMAN) {
@@ -4468,23 +4622,39 @@
             itemUrl(id) {
                 if (typeof(id) == "object")
                     id = id.id;
-                if (id > 99900 && id != 211844)
+                var item = this.findItem(id);
+                if (item && item.custom)
                     return null;
                 if (this.item_source == "wotlkdb")
                     return "https://www.wotlkdb.com/?item="+id;
                 if (this.item_source == "evo")
                     return "https://wotlk.evowow.com/?item="+id;
+                if (this.isForeverId(id))
+                    return "https://www.wowhead.com/forever/item="+id;
                 return "https://www.wowhead.com/classic/item="+id;
             },
 
             spellUrl(id) {
                 if (typeof(id) == "object")
                     id = id.id;
+                if (id == 18330)
+                    id = 22844;
+                else if (id == 18329)
+                    id = 22840;
                 if (this.item_source == "wotlkdb")
                     return "https://www.wotlkdb.com/?spell="+id;
                 if (this.item_source == "evo")
                     return "https://wotlk.evowow.com/?spell="+id;
+                if (this.isForeverId(id))
+                    return "https://www.wowhead.com/forever/spell="+id;
                 return "https://www.wowhead.com/classic/spell="+id;
+            },
+
+            isForeverId(id) {
+                var baseId = id;
+                if (typeof id == "string" && id.indexOf(":") != -1)
+                    baseId = id.split(":")[0];
+                return Number(baseId) > 99900;
             },
 
             equippedUrl(slot) {
@@ -4506,8 +4676,9 @@
 
                 if (_.get(this.enchants, slot)) {
                     var enchant = this.getEnchant(slot, this.enchants[slot]);
-                    if (enchant)
-                        url+= "&ench="+enchant.enchantmentId;
+                    var enchId = enchant && (enchant.enchantment_id != null ? enchant.enchantment_id : enchant.enchantmentId);
+                    if (enchId != null)
+                        url+= "&ench="+enchId;
                 }
 
                 if (item.set) {
@@ -5026,19 +5197,24 @@
 
             setSpec(spec) {
                 if (spec == "arcane") {
-                    this.config.build = "https://www.wowhead.com/forever/talent-calc/mage/v2000205203100311531-30500031002-003_t0";
+                    this.config.build = "https://www.wowhead.com/forever/talent-calc/mage/vgakgd000205203100311531-30500031002-003_t0";
                     this.config.rotation = constants.rotations.ROTATION_ST_AB_AM;
                 }
+                else if (spec == "arcfire"){
+                    this.config.build = "https://www.wowhead.com/forever/talent-calc/mage/vgakgd050205203100311531-525000012001-003_t0"
+                    this.config.rotation = constants.rotations.ROTATION_ST_ARCFIRE;
+                    this.applyArcFireDefaults();
+                }
                 else if (spec == "fire") {
-                    this.config.build = "https://www.wowhead.com/forever/talent-calc/mage/v20002052-35500001302133131-003_t0";
+                    this.config.build = "https://www.wowhead.com/forever/talent-calc/mage/vohgvt0502052001001-55500001230133031-003_t0";
                     this.config.rotation = constants.rotations.ROTATION_ST_FIRE;
                 }
                 else if (spec == "frost") {
-                    this.config.build = "https://www.wowhead.com/forever/talent-calc/mage/v20000502300003--05350003130000012_t0";
+                    this.config.build = "https://www.wowhead.com/forever/talent-calc/mage/vgakgd0000502300003--05350003130000012_t0";
                     this.config.rotation = constants.rotations.ROTATION_ST_FROST;
                 }
                 else if (spec == "ffb") {
-                    this.config.build = "https://www.wowhead.com/forever/talent-calc/mage/v2-3550030030003304-0035000301003002_t0";
+                    this.config.build = "https://www.wowhead.com/forever/talent-calc/mage/vgakgd-3550030030003304-0035000301003002_t0";
                     this.config.rotation = constants.rotations.ROTATION_ST_FROSTFIRE;
                 }
 
@@ -5047,6 +5223,19 @@
 
             onBuildInput() {
                 this.parseTalents();
+            },
+
+            applyArcFireDefaults() {
+                this.config.rot_heating_up_stacks = 3;
+                this.config.rot_fire_blast_heating_up = true;
+                this.config.rot_arcane_wrath = true;
+                this.config.rot_filler = 0;
+                this.config.maintain_imp_scorch = false;
+            },
+
+            onRotationChange() {
+                if (this.config.rotation == constants.rotations.ROTATION_ST_ARCFIRE)
+                    this.applyArcFireDefaults();
             },
 
             resetTalents() {
@@ -5090,10 +5279,14 @@
                 var arr = build.split("_");
                 var has_glyphs = arr.length > 1;
                 var t = arr[0];
-                // Wowhead Forever prefixes the string with "v" and one version digit.
-                // Only that digit: the following characters are talent ranks. A
-                // longer digit match would delete the Arcane tree.
-                t = t.replace(/^v\d/, "");
+                // Older Forever links are "v" plus one version digit, then ranks.
+                // Current Wowhead Forever links use a letter prefix instead,
+                // such as vgakgd or vohgvt. Strip that prefix so the digits
+                // that follow are the actual talent ranks.
+                if (/^v\d/.test(t))
+                    t = t.replace(/^v\d/, "");
+                else
+                    t = t.replace(/^[A-Za-z]+/, "");
                 var ch, value;
                 var tree = 0, talent = 0;
 
@@ -5109,7 +5302,9 @@
                     }
                     else {
                         if (this.talent_map[tree][talent]) {
-                            value = parseInt(ch);
+                            value = parseInt(ch, 10);
+                            if (isNaN(value))
+                                value = 0;
                             if (this.talent_map[tree][talent] == "precision")
                                 value = Math.min(value, 3);
                             if (this.talent_map[tree][talent] == "frost_warding" || this.talent_map[tree][talent] == "arctic_reach")
@@ -5118,6 +5313,10 @@
                                 value = Math.min(value, 3);
                             if (this.talent_map[tree][talent] == "incineration")
                                 value = Math.min(value, 5);
+                            if (this.talent_map[tree][talent] == "imp_fire_blast" || this.talent_map[tree][talent] == "imp_fire_ward" || this.talent_map[tree][talent] == "fingers_of_frost")
+                                value = Math.min(value, 2);
+                            if (this.talent_map[tree][talent] == "fire_power" || this.talent_map[tree][talent] == "imp_scorch" || this.talent_map[tree][talent] == "imp_cone_of_cold" || this.talent_map[tree][talent] == "shatter")
+                                value = Math.min(value, 3);
                             this.config.talents[this.talent_map[tree][talent]] = value;
                         }
                         talent++;
@@ -5909,6 +6108,7 @@
                     if (rotation && rotation != this.config.rotation) {
                         var main_rotations = [
                             constants.rotations.ROTATION_ST_AB_AM,
+                            constants.rotations.ROTATION_ST_ARCFIRE,
                             constants.rotations.ROTATION_ST_FIRE,
                             constants.rotations.ROTATION_ST_FROSTFIRE,
                             constants.rotations.ROTATION_ST_FROST,
@@ -6167,6 +6367,8 @@
                     return "Frost";
                 if (rot == this.rotations.ROTATION_ST_AB_AM || rot == this.rotations.ROTATION_ST_AB_AM_BARRAGE)
                     return "Arcane";
+                if (rot == this.rotations.ROTATION_ST_ARCFIRE)
+                    return "ArcFire";
                 if (rot == this.rotations.ROTATION_AOE_AE)
                     return "Arcane Explosion";
                 if (rot == this.rotations.ROTATION_AOE_AE_FS)
@@ -6357,7 +6559,23 @@
 
             openCustomItem() {
                 this.custom_item.slot = this.equipSlotToItemSlot(this.active_slot);
+                if (this.custom_item.slot == "weapon") {
+                    if (!this.custom_item.type)
+                        this.custom_item.type = "staff";
+                    this.custom_item.twohand = this.custom_item.type == "staff";
+                }
                 this.custom_item_open = true;
+            },
+
+            onCustomWeaponHandChange() {
+                if (this.custom_item.twohand)
+                    this.custom_item.type = "staff";
+                else if (this.custom_item.type == "staff")
+                    this.custom_item.type = "sword";
+            },
+
+            onCustomWeaponTypeChange() {
+                this.custom_item.twohand = this.custom_item.type == "staff";
             },
 
             closeCustomItem() {
@@ -6372,7 +6590,8 @@
                 this.custom_item.hit = null;
                 this.custom_item.haste = null;
                 this.custom_item.mp5 = null;
-                this.custom_item.twohand = false;
+                this.custom_item.twohand = true;
+                this.custom_item.type = "staff";
                 this.custom_item_open = false;
                 this.custom_item_error = null;
             },
@@ -6407,6 +6626,8 @@
 
                 if (item.slot != "weapon" || !item.twohand)
                     delete item.twohand;
+                if (item.slot != "weapon" || !item.type)
+                    delete item.type;
                 delete item.meta_socket;
                 delete item.slot;
 
@@ -6525,6 +6746,8 @@
             rotationPreCastId() {
                 if (this.config.rotation == constants.rotations.ROTATION_ST_FIRE)
                     return 42833;
+                if (this.config.rotation == constants.rotations.ROTATION_ST_ARCFIRE)
+                    return 1239700;
                 if (this.config.rotation == constants.rotations.ROTATION_ST_FROSTFIRE)
                     return 1237313;
                 if (this.config.rotation == constants.rotations.ROTATION_ST_AB_AM || this.config.rotation == constants.rotations.ROTATION_ST_AB_AM_BARRAGE)

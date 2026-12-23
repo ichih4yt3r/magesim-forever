@@ -42,6 +42,11 @@ void Player::reset()
     t_pushing_the_limit = -20;
     t_mana_spent = 0;
     t_slammer = -20;
+    t_revelation_wave = -1;
+    revelation_wave_spell = 0;
+    revelation_wave_tick = -1;
+    t_fingers_wave = -1;
+    fingers_wave_tick = -1;
     fire_ward = 0;
     frost_ward = 0;
     ice_barrier_absorb = 0;
@@ -161,7 +166,7 @@ double Player::baseCastTime(std::shared_ptr<spell::Spell> spell) const
     if (spell->id == spell::FROSTBOLT && talents.empowered_frostbolt)
         t -= talents.empowered_frostbolt * 0.1;
 
-    if ((spell->id == spell::FIREBALL || spell->id == spell::FROSTFIRE_BOLT || spell->id == spell::ARCANE_WRATH) && talents.imp_fireball) {
+    if ((spell->id == spell::FIREBALL || spell->id == spell::FIREBALL_R1 || spell->id == spell::FROSTFIRE_BOLT || spell->id == spell::ARCANE_WRATH) && talents.imp_fireball) {
         int ranks = talents.imp_fireball > 5 ? 5 : talents.imp_fireball;
         t -= ranks * 0.1;
     }
@@ -219,6 +224,12 @@ double Player::critChance(std::shared_ptr<spell::Spell> spell) const
 
     if (spell->proc)
         return crit;
+
+    // Next non-periodic spell. A channel only gets it on the first tick.
+    if (config.revelation && !spell->dot && hasBuff(buff::REVELATION)) {
+        if (!spell->channeling || spell->tick <= 1)
+            crit += 100.0;
+    }
 
     if (talents.arcane_potency && hasBuff(buff::ARCANE_POTENCY))
         crit += talents.arcane_potency * 15.0;
@@ -321,6 +332,10 @@ double Player::critMultiplierMod(std::shared_ptr<spell::Spell> spell) const
             multi += talents.ice_shards * 0.2;
     }
 
+    // 20% of the crit bonus per rank. Five ranks doubles the 50% bonus, same as Ice Shards.
+    if (spell->school == SCHOOL_ARCANE && talents.arcane_mind)
+        multi += talents.arcane_mind * 0.2;
+
     //if (hasBuff(buff::COMBUSTION) && (spell->school == SCHOOL_FIRE || spell->school == SCHOOL_FROSTFIRE))
       //  multi += 0.5;
 
@@ -373,8 +388,15 @@ double Player::buffDmgMultiplier(std::shared_ptr<spell::Spell> spell, const Stat
     }
     if (talents.arctic_winds && (spell->school == SCHOOL_FROST || spell->school == SCHOOL_FROSTFIRE))
         multi *= 1 + talents.arctic_winds * 0.01;
-    if (spell->id == spell::CONE_OF_COLD && talents.imp_cone_of_cold)
-        multi *= 1.05 + talents.imp_cone_of_cold * 0.1;
+    if (spell->id == spell::CONE_OF_COLD && talents.imp_cone_of_cold) {
+        // Ranks are 12%, 23%, and 35%.
+        double bonus = 0.35;
+        if (talents.imp_cone_of_cold == 1)
+            bonus = 0.12;
+        else if (talents.imp_cone_of_cold == 2)
+            bonus = 0.23;
+        multi *= 1.0 + bonus;
+    }
     if (hasBuff(buff::QUAD_CORE))
         multi *= 1.18;
     if (config.udc_2set)
@@ -419,12 +441,9 @@ double Player::buffDmgMultiplier(std::shared_ptr<spell::Spell> spell, const Stat
     if (config.t5_2set && spell->id == spell::ARCANE_BLAST)
         multi *= 1.05;
 
-    if (spell->id == spell::ICE_LANCE && isFrozen()) {
-        if (glyphs.ice_lance)
-            multi *= 4;
-        else
-            multi *= 3;
-    }
+    // "300% increased damage" to Frozen targets is a 4x hit, including spell power.
+    if (spell->id == spell::ICE_LANCE && isFrozen())
+        multi *= 4;
 
     // Additive category
     additive = 1;
@@ -637,6 +656,17 @@ bool Player::hasChillEffect(std::shared_ptr<spell::Spell> spell) const
         return true;
 
     return false;
+}
+
+double Player::frostboltCastTime() const
+{
+    // Rank 10 is the current max. Talent reductions apply; haste does not.
+    double t = 3.0;
+    if (talents.imp_frostbolt)
+        t -= talents.imp_frostbolt * 0.1;
+    if (talents.empowered_frostbolt)
+        t -= talents.empowered_frostbolt * 0.1;
+    return t;
 }
 
 void Player::swapWeapons()
@@ -887,9 +917,11 @@ std::vector<action::Action> Player::onCastSuccessProc(const State& state, std::s
         ice_lance_empowered = isFrozen();
 
     if (spell->id == spell::PYROBLAST && hasBuff(buff::HEATING_UP) && !presence) {
-        // 20% chance - Sorta confirmed from elitist jerks
-        if (!config.t8_4set || random<int>(0, 4) != 0)
+        // Consume every Heating Up stack. A second Pyroblast should not keep stacks minus 1.
+        if (!config.t8_4set || random<int>(0, 4) != 0) {
+            heating_up_stacks = 0;
             actions.push_back(buffExpireAction<buff::HeatingUp>());
+        }
     }
 
     if (spell->id == spell::PYROBLAST)
@@ -912,8 +944,8 @@ std::vector<action::Action> Player::onCastSuccessProc(const State& state, std::s
         if (spell->id == spell::ARCANE_BLAST)
             chance = talents.missile_barrage * 20;
         else if (spell->id == spell::ARCANE_WRATH ||
-            spell->id == spell::ARCANE_BARRAGE ||
             spell->id == spell::FIREBALL ||
+            spell->id == spell::FIREBALL_R1 ||
             spell->id == spell::FROSTBOLT ||
             spell->id == spell::FROSTFIRE_BOLT)
             chance = talents.missile_barrage * 10;
@@ -962,6 +994,12 @@ std::vector<action::Action> Player::onCastSuccessProc(const State& state, std::s
     if (spell->can_proc) {
         for (auto& i : onCastOrTick(state, spell, target))
             actions.push_back(std::move(i));
+
+        // 35% on spell cast, 45s ICD. Doubles current spirit for 10s.
+        if (config.insight && !spell->proc && !hasCooldown(cooldown::INSIGHT) && random<int>(0, 99) < 35) {
+            actions.push_back(buffAction<buff::Insight>(false, getSpirit()));
+            actions.push_back(cooldownAction<cooldown::Insight>());
+        }
 
         // Confirmed - on harmful cast
         if (hasTrinket(TRINKET_FLARE_HEAVENS) && !hasCooldown(cooldown::FLARE_HEAVENS) && is_harmful && random<int>(0, 9) == 0) {
@@ -1153,6 +1191,22 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
             actions.push_back(std::move(i));
     }
 
+    // Non-periodic only. One roll per wave. Channels use the first tick.
+    // Client proc chance is 100 with no ICD. The tooltip mentions a crit curve, but the aura stores none.
+    if (config.revelation && instance.spell->can_proc && !instance.spell->dot && !instance.spell->proc) {
+        bool later_channel_tick = instance.spell->channeling && instance.tick > 1;
+        bool same_wave = t_revelation_wave == state.t && revelation_wave_spell == instance.spell->id && revelation_wave_tick == instance.tick;
+        if (!later_channel_tick && !same_wave) {
+            t_revelation_wave = state.t;
+            revelation_wave_spell = instance.spell->id;
+            revelation_wave_tick = instance.tick;
+            if (hasBuff(buff::REVELATION))
+                actions.push_back(buffExpireAction<buff::Revelation>());
+            else if (instance.result == spell::HIT)
+                actions.push_back(buffAction<buff::Revelation>());
+        }
+    }
+
     if (instance.spell->id == spell::LIVING_BOMB && instance.tick == instance.spell->ticks) {
         actions.push_back(spellAction<spell::LivingBombExplosion>());
 
@@ -1194,6 +1248,8 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
 
         if (instance.spell->id == spell::FIREBALL && !glyphs.fireball)
             actions.push_back(spellAction<spell::FireballDot>(target));
+        if (instance.spell->id == spell::FIREBALL_R1 && !glyphs.fireball)
+            actions.push_back(spellAction<spell::FireballRank1Dot>(target));
         if (instance.spell->id == spell::PYROBLAST)
             actions.push_back(spellAction<spell::PyroblastDot>(target));
         if (instance.spell->id == spell::FROSTFIRE_BOLT)
@@ -1217,7 +1273,9 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
                 // Less chance per tick for channelled spells
                 if (instance.spell->ticks)
                     chance /= instance.spell->ticks;
-                if (random<double>(0, 100) < chance)
+                // Max-rank Blizzard rolls once per wave. Channel start is not a damage tick.
+                bool blizzard_start = instance.spell->id == spell::BLIZZARD && instance.tick <= 0;
+                if (!blizzard_start && random<double>(0, 100) < chance)
                     actions.push_back(buffAction<buff::Clearcast>());
             }
 
@@ -1249,7 +1307,7 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
             // Confirmed - on spell impact
             // Confirmed - does not proc on channeled spells
             // Unconfirmed - does it proc on resist?
-            if (config.lightweave_embroidery && !instance.spell->channeling && !hasCooldown(cooldown::LIGHTWEAVE) && random<int>(0, 99) < 35) {
+           /* if (config.lightweave_embroidery && !instance.spell->channeling && !hasCooldown(cooldown::LIGHTWEAVE) && random<int>(0, 99) < 35) {
                 actions.push_back(buffCooldownAction<buff::Lightweave, cooldown::Lightweave>());
             }
 
@@ -1261,7 +1319,7 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
             // Unconfirmed - on spell impact
             if (config.ashen_band && !hasCooldown(cooldown::ASHEN_BAND) && random<int>(0, 9) == 0) {
                 actions.push_back(buffCooldownAction<buff::AshenBand, cooldown::AshenBand>());
-            }
+            }*/
         }
 
         // Confirmed - on spell impact, dots included
@@ -1287,8 +1345,9 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
     if (instance.result == spell::CRIT) {
         // Ignite
         if (talents.ignite && (instance.spell->school == SCHOOL_FIRE || instance.spell->school == SCHOOL_FROSTFIRE) && !instance.spell->proc) {
-            // 40% over 2 ticks = 20%
-            actions.push_back(spellAction<spell::Ignite>(target, round(instance.dmg * 0.2)));
+            // 8% of the crit per rank over 4 seconds. Two ticks, so each tick is 4% per rank.
+            int ignite_ranks = talents.ignite > 5 ? 5 : talents.ignite;
+            actions.push_back(spellAction<spell::Ignite>(target, round(instance.dmg * 0.04 * ignite_ranks)));
 
             if (hasTrinkets(TRINKET_FETISH_VOLATILE_POWER_HC, TRINKET_TALISMAN_VOLATILE_POWER_HC) && hasBuff(buff::VOLATILE_POWER_HC))
                 actions.push_back(buffAction<buff::VolatilityHc>());
@@ -1302,7 +1361,11 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
         }
 
         if (!instance.spell->dot) {
-            if (talents.master_of_elements) {
+            if (talents.master_of_elements &&
+                (instance.spell->school == SCHOOL_FIRE ||
+                 instance.spell->school == SCHOOL_FROST ||
+                 instance.spell->school == SCHOOL_FROSTFIRE))
+            {
                 double mana = baseManaCost(instance.spell) * 0.1 * talents.master_of_elements;
                 if ((instance.spell->channeling || instance.spell->dot) && instance.spell->ticks)
                     mana = mana / instance.spell->ticks;
@@ -1357,6 +1420,7 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
             charges = instance.result == spell::CRIT ? 2 : 1;
         else if (instance.result == spell::CRIT && (
             instance.spell->id == spell::FIREBALL ||
+            instance.spell->id == spell::FIREBALL_R1 ||
             instance.spell->id == spell::SCORCH ||
             instance.spell->id == spell::FROSTFIRE_BOLT))
         {
@@ -1374,7 +1438,14 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
         if (instance.spell->id == spell::ICE_LANCE && ice_lance_empowered)
             apply_chill = true;
         if (apply_chill) {
-            int chance = talents.winters_chill * 20;
+            double chance = talents.winters_chill * 20.0;
+            // Frostbolt chance scales with this rank's cast time versus max-rank Frostbolt.
+            // The sim only casts Rank 10, the current max, so the scale is 1.
+            if (instance.spell->id == spell::FROSTBOLT) {
+                double max_cast = frostboltCastTime();
+                if (max_cast > 0)
+                    chance *= frostboltCastTime() / max_cast;
+            }
             if (chance >= 100 || random<int>(0, 99) < chance)
                 actions.push_back(debuffAction<debuff::WintersChill>(target));
         }
@@ -1390,12 +1461,21 @@ std::vector<action::Action> Player::onSpellImpactProc(const State& state, const 
     } */
 
     if (talents.fingers_of_frost) {
-        if (hasChillEffect(instance.spell)) {
-            int chance = 7;
-            if (talents.fingers_of_frost == 2)
-                chance = 15;
-            if (random<int>(0, 99) < chance) {
-                fingers_of_frost = 2;
+        bool chill = hasChillEffect(instance.spell);
+        bool blizzard_wave = instance.spell->id == spell::BLIZZARD;
+        if (blizzard_wave) {
+            // One roll per Blizzard wave, not once per target hit.
+            if (t_fingers_wave == state.t && fingers_wave_tick == instance.tick)
+                blizzard_wave = false;
+            else {
+                t_fingers_wave = state.t;
+                fingers_wave_tick = instance.tick;
+            }
+        }
+        if (chill || blizzard_wave) {
+            // Both ranks are a 15% chance. Rank 1 stores 1 charge, rank 2 stores 2.
+            if (random<int>(0, 99) < 15) {
+                fingers_of_frost = talents.fingers_of_frost >= 2 ? 2 : 1;
                 actions.push_back(buffAction<buff::FingersOfFrost>());
             }
         }
@@ -2210,6 +2290,14 @@ std::shared_ptr<spell::Spell> Player::fillerSpell(const State& state)
         case spell::FIREBALL:
             spell = std::make_shared<spell::Fireball>();
             break;
+        case spell::FIREBALL_R1:
+            spell = std::make_shared<spell::FireballRank1>();
+            break;
+        case spell::ARCANE_BLAST:
+            if (!talents.arcane_blast)
+                return nullptr;
+            spell = std::make_shared<spell::ArcaneBlast>();
+            break;
         case spell::FROSTBOLT:
             spell = std::make_shared<spell::Frostbolt>();
             break;
@@ -2296,6 +2384,8 @@ std::shared_ptr<spell::Spell> Player::spellFromId(int id) const
             return std::make_shared<spell::Pyroblast>();
         case spell::FIREBALL:
             return std::make_shared<spell::Fireball>();
+        case spell::FIREBALL_R1:
+            return std::make_shared<spell::FireballRank1>();
         case spell::SCORCH:
             return std::make_shared<spell::Scorch>();
         case spell::FIRE_BLAST:
@@ -2335,7 +2425,7 @@ std::shared_ptr<spell::Spell> Player::preCastSpell()
         return std::make_shared<spell::Fireball>();
     if (config.rotation == ROTATION_ST_FROSTFIRE)
         return std::make_shared<spell::FrostfireBolt>();
-    if ((config.rotation == ROTATION_ST_AB_AM || config.rotation == ROTATION_ST_AB_AM_BARRAGE) && talents.arcane_blast)
+    if ((config.rotation == ROTATION_ST_AB_AM || config.rotation == ROTATION_ST_AB_AM_BARRAGE || config.rotation == ROTATION_ST_ARCFIRE) && talents.arcane_blast)
         return std::make_shared<spell::ArcaneBlast>();
     if (config.rotation == ROTATION_ST_FROST)
         return std::make_shared<spell::Frostbolt>();
@@ -2481,7 +2571,8 @@ action::Action Player::nextAction(const State& state)
         return cd;
 
     // Missile Barrage makes the channel free, so it is used even with no mana.
-    if (shouldUseMissileBarrage(state))
+    // ArcFire handles Barrage itself, after Pyroblast and Fire Blast.
+    if (config.rotation != ROTATION_ST_ARCFIRE && shouldUseMissileBarrage(state))
         return spellAction<spell::ArcaneMissiles>(state.targets[0]);
 
     // Mana consumes
@@ -2509,7 +2600,7 @@ action::Action Player::nextAction(const State& state)
     // Default target
     auto target = state.targets[0];
 
-    if (shouldMaintainImpScorch(state, target))
+    if (config.rotation != ROTATION_ST_ARCFIRE && shouldMaintainImpScorch(state, target))
         return spellAction<spell::Scorch>(target);
 
     // Fire rotations
@@ -2677,6 +2768,78 @@ action::Action Player::nextAction(const State& state)
             }
             return spellAction(ab, target);
         }
+    }
+
+    // ArcFire
+    // Each GCD walks this list from the top and casts the first spell that is ready.
+    else if (config.rotation == ROTATION_ST_ARCFIRE) {
+        bool moving = state.isMoving() && !hasBuff(buff::PRESENCE_OF_MIND);
+        int pyro_at = config.rot_heating_up_stacks;
+        if (pyro_at < 1)
+            pyro_at = 1;
+        else if (pyro_at > 3)
+            pyro_at = 3;
+
+        int ab_stacks = 4;
+        if (config.rot_ab3_mana > 0 && manaPercent() < config.rot_ab3_mana)
+            ab_stacks = 3;
+
+        bool has_mb = canReactTo(buff::MISSILE_BARRAGE, state.t);
+        auto ab = std::make_shared<spell::ArcaneBlast>();
+
+        // 1. Pyroblast once Heating Up reaches the chosen stack count.
+        if (talents.pyroblast && canReactTo(buff::HEATING_UP, state.t) && heating_up_stacks >= pyro_at) {
+            auto pyroblast = std::make_shared<spell::Pyroblast>();
+            if (!moving && travelTime(pyroblast) <= state.duration - state.t)
+                return spellAction(pyroblast, target);
+        }
+
+        // 2. Fire Blast on cooldown, if that option is on. Instant, so it also works while moving.
+        if (config.rot_fire_blast_heating_up && canFireBlast())
+            return spellAction<spell::FireBlast>(target);
+
+        // 3. Arcane Missiles if Missile Barrage is up and the Arcane Blast stack hold is met.
+        if (!moving && has_mb && buffStacks(buff::ARCANE_BLAST) >= arcaneMissileStackHold()) {
+            auto missiles = std::make_shared<spell::ArcaneMissiles>();
+            double first_missile = castTime(missiles) / missiles->ticks + travelTime(missiles);
+            if (state.timeRemain() >= first_missile)
+                return spellAction(missiles, target);
+        }
+
+        if (moving) {
+            action::Action action{ action::TYPE_WAIT };
+            action.value = state.interruptedFor();
+            if (action.value > 0.1)
+                action.value = 0.1;
+            return action;
+        }
+
+        // 4. Arcane Blast until the stack goal.
+        if (buffStacks(buff::ARCANE_BLAST) < ab_stacks)
+            return spellAction(ab, target);
+        if (canBlast(state))
+            return spellAction(ab, target);
+        if (!hasBuff(buff::ARCANE_POWER) && isTimingReadySoon("arcane_power", state, 5) && state.t < 10)
+            return spellAction(ab, target);
+        if (hasBuff(buff::ARCANE_POWER) && config.rot_abs_ap + 4 > ab_streak && state.t < 60)
+            return spellAction(ab, target);
+        if (!has_mb && config.rot_ab_no_mb_mana < manaPercent())
+            return spellAction(ab, target);
+
+        // 5. Arcane Wrath if that option is on and the stack hold is met.
+        if (config.rot_arcane_wrath && talents.arcane_wrath && !hasCooldown(cooldown::ARCANE_WRATH) &&
+            buffStacks(buff::ARCANE_BLAST) >= arcaneWrathStackHold()) {
+            auto wrath = std::make_shared<spell::ArcaneWrath>();
+            if (castTime(wrath) <= state.duration - state.t)
+                return spellAction(wrath, target);
+        }
+
+        // 6. Filler. 0 or Rank 1 Fireball is the cheap default.
+        if (config.rot_filler && config.rot_filler != spell::FIREBALL_R1) {
+            if (auto filler = fillerSpell(state))
+                return spellAction(filler, target);
+        }
+        return spellAction<spell::FireballRank1>(target);
     }
 
     // Frost

@@ -26,13 +26,13 @@ struct Talents
 
     /*Changed*/
     int arcane_focus = 0; // removed from the arcane tree
-    int arcane_subtlety = 0; // reduces target resistance of all spells by 8 x2, and threat of arcane spells by 15% x2
+    int arcane_subtlety = 0; // rank 1: 8 resist and 15% arcane threat. rank 2: 15 resist and 30% arcane threat
     int magic_absorption = 0; // increase all res by 5, all spells fully resisted restores 1% total mana. no more then 1 per sec
     int arcane_resilience = 0; // 25% of intellect as armor per rank, 3 ranks, up to 75%
     int arcane_impact = 0; // crit of arcane spells by 2% x 3
     int arcane_meditation = 0; // 17 33 50 mana regen while casting
     int missile_barrage = 0; // 2 pts: 40% from Arcane Blast, 20% from Arcane Wrath, Fireball, Frostbolt, Frostfire Bolt
-    int arcane_mind = 0; // 2% intellect x5, increase arcane Crit Damage by 20% x5
+    int arcane_mind = 0; // 2% intellect and 20% arcane crit-damage bonus per rank
     int arcane_instability = 0; // 1% damage of all spells, 1% crit of all attacks
     int arcane_power = 0; // 15s deal 30% more damage while costing 30% MORE mana
 
@@ -76,10 +76,10 @@ struct Talents
     int imp_flamestrike = 0; // crit 5% for flamestrike x3
     int pyroblast = 0; // 6s high damage spell with dot. 
     int imp_scorch = 0; // 33% x3 chance to vuln to fire damage. vuln = 3% more damage stack to 5. 
-    int combustion = 0; // increased fire crit strike chance by 10%, until 4 crits (not dots). 
+    int combustion = 0; // +10% fire crit per hit, until 3 non-periodic fire crits. 
 
     // NEW
-    int heating_up = 0; // non-dot Crits grant Buff, reduces Pyroblast cast time by 25% x3 (75% faster or 1.5sec)
+    int heating_up = 0; // 1 rank. Non-dot Fireball, Frostfire, Fire Blast, and Scorch crits cut the next Pyroblast by 25% per stack, up to 3. Fire Blast also grants a stack on hit.
     
 
 
@@ -111,14 +111,14 @@ struct Talents
     int frost_channeling = 0; // mana cost reduction of frost spells by 5% x3 and threat by 10% x3
     int frost_warding = 0; // +10/20% Ice Barrier and Frost Ward absorb. Frost Ward chance negates instead of reflecting.
     int shatter = 0;
-    int imp_cone_of_cold = 0;
+    int imp_cone_of_cold = 0; // 12% / 23% / 35% Cone of Cold damage
     int cold_snap = 0;
     int winters_chill = 0; // 20% per rank to apply. Each stack adds 20% damage to the next Cone of Cold, then is consumed.
 
 
     // NEW
-    int ice_lance = 0; // Instant frost damage, 8s cooldown shared with Fire Blast. Frozen targets take x3 damage (x4 with the glyph).
-    int fingers_of_frost = 0;
+    int ice_lance = 0; // Instant frost damage, 8s cooldown shared with Fire Blast. Frozen targets take 4x damage.
+    int fingers_of_frost = 0; // 15% on chill. Rank 1 stores 1 charge, rank 2 stores 2.
      
 
 };
